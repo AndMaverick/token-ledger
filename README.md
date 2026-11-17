@@ -1,6 +1,6 @@
 # Token Ledger
 
-**Know what your AI spend buys.** Token Ledger turns a raw AI usage export into attributed, board-ready unit economics: cost by workload and model, output to input ratios, cost per outcome, budget exhaustion dates and a routing what-if. It runs on your machine. Your usage data never leaves it.
+**Know what your AI spend buys.** Token Ledger turns an AI usage export into attributed, finance-grade unit economics: cost by workload, team and model, cache hit rates, cost per outcome, budget exhaustion dates, a reconciliation to the invoice and a routing what-if. It runs on your machine. Your usage data never leaves it.
 
 ```bash
 python -m tokenledger sample --out examples
@@ -12,6 +12,14 @@ python -m tokenledger analyze \
 
 Open `report.html`. It is one file with no scripts and no external requests. The bundled sample is synthetic: fictional workloads, fictional models, illustrative prices.
 
+Provider usage reports work directly, with cache, cache write and batch pricing:
+
+```bash
+python -m tokenledger analyze --usage examples/anthropic_usage.json \
+  --prices examples/prices_cache.json --labels examples/labels.csv \
+  --reconcile 9800 --sample --out report.html
+```
+
 ## Why this exists
 
 Token prices fell, and enterprise AI bills grew anyway, because usage grew faster and agent workflows multiply calls. Finance teams are now asking engineering for a cost per workload and a cost per result, and most programs cannot answer. See [docs/THESIS.md](docs/THESIS.md) for the dated evidence.
@@ -20,47 +28,66 @@ Token prices fell, and enterprise AI bills grew anyway, because usage grew faste
 
 | Output | How |
 | --- | --- |
-| Spend by workload, model, provider, month | Sum of supplied costs, or tokens times the price file you provide |
-| Output to input token ratio | Per workload and overall |
-| Cost per 1M tokens | Per workload, model and blended |
+| Spend by workload, model, provider, team, month | Cost column if supplied, otherwise tokens priced from the price file you provide. Exact decimal per row, exactly rounded sums |
+| Cached, cache write and batch tokens | Priced at the rates you supply. A row that needs a price you did not supply is left unpriced and reported by reason, never priced at the standard rate |
+| Cache hit rate, output to input ratio | Per workload, team, model and overall |
+| Cost per 1M tokens | Over all token types, per workload, model and blended |
 | Cost per outcome | Workload spend divided by the outcome count you supply for the same period |
+| Invoice reconciliation | Computed spend against the invoice total you give with `--reconcile`, with a tolerance and a question for the gap |
 | Attribution gap | Share of spend with no workload tag |
 | Model concentration | Share and Herfindahl index |
-| Budget exhaustion | Two extrapolations of trailing complete months: flat, and compounding recent growth |
+| Budget exhaustion | The latest complete month held flat, and compounded at trailing growth, walked day by calendar day |
+| Sensitivity grid | Financial year spend under assumed volume growth and price change, flagged against budget |
 | Routing what-if | Arithmetic on prices and a volume share you assume |
-| Showback by team | Spend by team, cost centre or department, plus a CSV for finance (`--showback-csv`) |
-| Spend control scorecard | Five dimensions scored 0 to 4 from fixed thresholds: attribution, ownership, outcome measurement, supplier concentration, budget visibility. Not a peer benchmark |
-| Budget sensitivity | Financial year spend under assumed monthly volume growth and price change, flagged against budget |
+| Spend control scorecard | Five dimensions scored 0 to 4 against published thresholds you can override. Not a peer benchmark |
+| Showback | By team, workload and model, plus a CSV for finance (`--showback-csv`) |
 | Findings | Threshold rules, each citing the numbers behind it and carrying a question for the owner |
 
 ## Input
 
-CSV, JSON or JSONL. Required columns (common aliases are recognised): `date`, `model`, `input_tokens`, `output_tokens`. Optional: `cost`, `provider`, `workload` (also `project`, `agent`, `use_case`), `team` (also `cost_center`, `department`, `business_unit`), `requests`. Point at different column names with `--map input_tokens=prompt_tok`.
+* **Generic CSV, JSON or JSONL.** Required: `date`, `model`, `input_tokens`, `output_tokens`. Optional: `cost`, `provider`, `workload`, `team`, `requests`, `cached_input_tokens`, `cache_write_tokens`, `cache_write_1h_tokens`, `reasoning_tokens`, `tier`. Aliases are recognised and `--map input_tokens=prompt_tok` points at other names.
+* **Anthropic and OpenAI usage reports,** saved as the JSON the API returns. Detected automatically. See [docs/IMPORTERS.md](docs/IMPORTERS.md) for exact fields and how each provider counts cached tokens.
 
-Prices are never bundled, because they change. Supply your own file:
+Prices are never bundled, because they change and differ by contract. Supply your own:
 
 ```json
-{ "your-model-id": { "input_per_million": 0.0, "output_per_million": 0.0 } }
+{
+  "tier_multipliers": { "batch": 0.5 },
+  "your-model-id": {
+    "input_per_million": 0.0, "output_per_million": 0.0,
+    "cached_input_per_million": 0.0, "cache_write_per_million": 0.0
+  }
+}
 ```
 
-If your export already has a cost column, you do not need a price file.
+Only input and output prices are required. If your export already has a cost column you do not need a price file.
 
 ## What it does not do
 
-- It does not forecast. Projections are arithmetic on trailing months and say so.
-- It does not tell you which model to use. The routing scenario shows what the numbers would be under your assumptions. Quality must be tested on your own evaluation sets.
-- It does not estimate savings. No figure in the report comes from outside the data you supplied.
+* It does not forecast. Projections are arithmetic on the latest complete month and say so.
+* It does not tell you which model to use. The routing scenario shows what the numbers would be under your assumptions. Quality must be tested on your own evaluation sets.
+* It does not estimate savings. No figure in the report comes from outside the data you supplied.
+* It is not an invoice. Usage reports omit tax, support plans, committed spend and credits, which is why `--reconcile` exists.
 
 ## Principles
 
 1. Local only. No network calls, no telemetry, standard library only.
 2. Every finding names the evidence it rests on.
 3. Unknowns are shown as unknown (`not tracked`, `n/a`), never filled in.
+4. A price you did not supply is never assumed.
+
+## Documentation
+
+* [docs/METHOD.md](docs/METHOD.md): every formula, every threshold and why it is set where it is.
+* [docs/IMPORTERS.md](docs/IMPORTERS.md): provider formats and token semantics.
+* [docs/THESIS.md](docs/THESIS.md): the dated evidence for why finance teams need this now.
+* [SECURITY.md](SECURITY.md) and [CHANGELOG.md](CHANGELOG.md).
 
 ## Develop
 
 ```bash
 python -m unittest discover -s tests -v
+ruff check . && mypy
 ```
 
 Python 3.10 or newer. MIT licence.
