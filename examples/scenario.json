@@ -1,0 +1,12 @@
+{
+  "name": "Route simple work to the small model (assumption, untested)",
+  "workloads": [
+    "client-support-assistant",
+    "fraud-triage",
+    "(untagged)"
+  ],
+  "share": 0.5,
+  "input_per_million": 0.4,
+  "output_per_million": 1.6,
+  "note": "Share and prices are assumptions. Quality on these workloads is not established."
+}
