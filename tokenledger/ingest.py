@@ -46,7 +46,10 @@ def _num(value) -> float:
     s = str(value).strip().replace(",", "").replace("$", "")
     if s == "":
         return 0.0
-    return float(s)
+    n = float(s)
+    if n != n or n in (float("inf"), float("-inf")):
+        raise ValueError(f"not a finite number: {value!r}")
+    return n
 
 
 def _date(value) -> dt.date:
@@ -109,6 +112,8 @@ def load_usage(path: str, mapping: Optional[Dict[str, str]] = None) -> Tuple[Lis
             prov_col = cols["provider"]
             req_col = cols["requests"]
             team_col = cols["team"]
+            if _num(row[cols["input_tokens"]]) < 0 or _num(row[cols["output_tokens"]]) < 0:
+                raise ValueError("negative token count")
             records.append(
                 Record(
                     date=_date(row[cols["date"]]),
