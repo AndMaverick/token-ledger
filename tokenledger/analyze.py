@@ -69,6 +69,11 @@ def analyze(
     priced = [r for r in records if r.cost is not None]
     if not priced:
         raise ValueError("no priced records: supply a cost column or a prices file")
+    if any(r.cost < 0 for r in priced):
+        raise ValueError(
+            "negative costs found (credits or refunds). Net them against the charges they relate to "
+            "before analysis, because shares and unit costs are meaningless otherwise"
+        )
     total_cost = sum(r.cost for r in priced)
     total_in = sum(r.input_tokens for r in priced)
     total_out = sum(r.output_tokens for r in priced)
@@ -123,9 +128,16 @@ def analyze(
     # Budget exhaustion, two simple extrapolations: flat run-rate and compounding trailing growth.
     budget_view = None
     if budget and fy_start:
+        fy_end = _add_months(fy_start, 12) - dt.timedelta(days=1)
+        if fy_start > last:
+            raise ValueError(f"--fy-start {fy_start} is after the last usage date {last}")
+        if last > fy_end:
+            raise ValueError(
+                f"usage runs to {last}, past the financial year end {fy_end}. "
+                "Set --fy-start to the start of the year being budgeted"
+            )
         spent = sum(r.cost for r in priced if r.date >= fy_start)
         remaining = budget - spent
-        fy_end = _add_months(fy_start, 12) - dt.timedelta(days=1)
         flat_date = growth_date = None
         if remaining <= 0:
             flat_date = growth_date = last
@@ -168,7 +180,12 @@ def analyze(
     if scenario:
         names = scenario.get("workloads", "all")
         share = float(scenario.get("share", 1.0))
+        for key in ("input_per_million", "output_per_million"):
+            if key not in scenario:
+                raise ValueError(f"scenario file needs '{key}'")
         pin, pout = float(scenario["input_per_million"]), float(scenario["output_per_million"])
+        if not 0 <= share <= 1:
+            raise ValueError("scenario share must be between 0 and 1")
         elig = [r for r in priced if names == "all" or r.workload in names]
         cur = sum(r.cost for r in elig) * share
         alt = sum(r.input_tokens * pin / 1e6 + r.output_tokens * pout / 1e6 for r in elig) * share
