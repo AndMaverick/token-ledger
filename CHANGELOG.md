@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.3.1
+
+* `tokenledger anonymise` writes a shareable copy of a usage export with workload and team names replaced by pseudonyms and an optional private scale factor. Shares, ratios, cache hit rates and growth are unchanged. A private key file maps pseudonyms back.
+* docs/FIRST-RUN.md: the procedure for a first real run, reconciliation and a safe case study.
+
 ## 0.3.0
 
 * Prices cached input, cache writes (default and long retention) and non-standard service tiers. A row that needs a price you did not supply is reported by reason, never priced at the standard rate.
