@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 import html
-from typing import Optional
+from typing import Any, Dict, List, Optional
 
 E = html.escape
 
@@ -66,7 +66,7 @@ footer{margin-top:70px;font-size:11px;color:var(--dim);border-top:1px solid var(
 """
 
 
-def render(a: dict, title: str = "AI Spend Reckoning", subtitle: str = "", sample: bool = False, currency: str = "USD") -> str:
+def render(a: Dict[str, Any], title: str = "AI Spend Reckoning", subtitle: str = "", sample: bool = False, currency: str = "USD") -> str:
     t = a["totals"]
     p = a["period"]
     c = currency
@@ -76,10 +76,13 @@ def render(a: dict, title: str = "AI Spend Reckoning", subtitle: str = "", sampl
     )
     mlabels = "".join(f'<div>{E(m["month"])}</div>' for m in a["monthly"])
 
-    def table(rows, with_outcome=False):
+    has_cache = t["cached_input_tokens"] > 0
+
+    def table(rows: List[Dict[str, Any]], with_outcome: bool = False) -> str:
         head = (
             "<tr><th>Name</th><th class=r>Spend</th><th>Share</th><th class=r>Out : in</th>"
-            "<th class=r>Per 1M tokens</th>" + ("<th class=r>Cost per outcome</th>" if with_outcome else "") + "</tr>"
+            + ("<th class=r>Cache hit</th>" if has_cache else "")
+            + "<th class=r>Per 1M tokens</th>" + ("<th class=r>Cost per outcome</th>" if with_outcome else "") + "</tr>"
         )
         body = ""
         for r in rows:
@@ -87,7 +90,9 @@ def render(a: dict, title: str = "AI Spend Reckoning", subtitle: str = "", sampl
             body += (
                 f"<tr><td>{E(r['name'])}</td><td class=r>{money(r['cost'])}</td>"
                 f"<td><div class=bar><i style=\"width:{r['share'] * 100:.0f}%\"></i></div><small>{pct(r['share'])}</small></td>"
-                f"<td class=r>{oi}</td><td class=r>{money(r['cost_per_million_tokens'])}</td>"
+                f"<td class=r>{oi}</td>"
+                + (f"<td class=r>{pct(r['cache_hit_rate'])}</td>" if has_cache else "")
+                + f"<td class=r>{money(r['cost_per_million_tokens'])}</td>"
                 + (f"<td class=r>{money(r['cost_per_outcome']) if r.get('cost_per_outcome') else 'not tracked'}</td>" if with_outcome else "")
                 + "</tr>"
             )
@@ -135,7 +140,7 @@ def render(a: dict, title: str = "AI Spend Reckoning", subtitle: str = "", sampl
         budget_html = (
             "<section><div class=kick>Budget</div><h2>Where the budget stands</h2>"
             f"<div class=stats><div class=stat><div class=n>{pct(b['share_used'])}</div><div class=l>Used of {money(b['budget'], '')} {E(c)}</div></div>"
-            f"<div class=stat><div class=n>{E(b['flat_exhaustion'] or 'not reached')}</div><div class=l>At current run-rate</div></div>"
+            f"<div class=stat><div class=n>{E(b['flat_exhaustion'] or 'not reached')}</div><div class=l>Latest month held flat</div></div>"
             f"<div class=stat><div class=n>{E(b['growth_exhaustion'] or 'not reached')}</div><div class=l>If trailing growth continues</div></div></div>"
             f"<p class=note>Financial year {E(b['fy_start'])} to {E(b['fy_end'])}. {E(b['basis'])}</p></section>"
         )
@@ -151,6 +156,28 @@ def render(a: dict, title: str = "AI Spend Reckoning", subtitle: str = "", sampl
         )
 
     run = a["trailing"]
+    cache_stat = (
+        f"<div class=stat><div class=n>{pct(t['cache_hit_rate'])}</div><div class=l>Input served from cache</div></div>"
+        if has_cache
+        else ""
+    )
+    rc = a.get("reconciliation")
+    recon_html = ""
+    if rc:
+        verdict = "Within tolerance" if rc["within_tolerance"] else "Outside tolerance"
+        recon_html = (
+            "<section><div class=kick>Reconciliation</div><h2>Computed spend against the invoice</h2>"
+            f"<div class=stats><div class=stat><div class=n>{money(rc['computed'])}</div><div class=l>Computed from usage and prices</div></div>"
+            f"<div class=stat><div class=n>{money(rc['invoice'])}</div><div class=l>Invoice total supplied</div></div>"
+            f"<div class=stat><div class=n>{pct(rc['difference_pct'], 1)}</div><div class=l>Difference, {E(verdict)}</div></div></div>"
+            f"<p class=note>Tolerance {pct(rc['tolerance'])}. Usage reports omit tax, support plans, committed spend and credits, so a gap is a question for the invoice, not proof of an error here.</p></section>"
+        )
+    reasons = a["data_quality"]["unpriced_by_reason"]
+    reasons_html = (
+        " Unpriced rows by reason: " + E("; ".join(f"{n} row(s), {why}" for why, n in sorted(reasons.items()))) + "."
+        if reasons
+        else ""
+    )
     growth = pct(run["monthly_growth"], 1) if run["monthly_growth"] is not None else "n/a"
     banner = (
         '<div class=banner>ILLUSTRATIVE EXAMPLE. Synthetic data for fictional workloads and models. No real company, price or result.</div>'
@@ -163,19 +190,19 @@ def render(a: dict, title: str = "AI Spend Reckoning", subtitle: str = "", sampl
 <div class=kick>Token Ledger</div><h1>{E(title)}</h1><div class=sub>{E(subtitle) or 'Cost, attribution and unit economics for AI spend, computed only from the usage records supplied.'}</div>{banner}
 <div class=stats>
 <div class=stat><div class=n>{money(t['cost'])}</div><div class=l>Priced spend, {E(c)}, {E(p['first'])} to {E(p['last'])}</div></div>
-<div class=stat><div class=n>{tok(t['input_tokens'] + t['output_tokens'])}</div><div class=l>Tokens, output to input {t['output_to_input']:.2f}</div></div>
+<div class=stat><div class=n>{tok(t['input_tokens'] + t['cached_input_tokens'] + t['cache_write_tokens'] + t['output_tokens'])}</div><div class=l>Tokens, output to input {t['output_to_input']:.2f}</div></div>
 <div class=stat><div class=n>{money(t['cost_per_million_tokens'])}</div><div class=l>Blended cost per 1M tokens</div></div>
 <div class=stat><div class=n>{pct(a['untagged_share'])}</div><div class=l>Spend with no workload tag</div></div>
-</div>
+{cache_stat}</div>
 <section><div class=kick>Findings</div><h2>What the evidence shows</h2>{findings}</section>
-{scorecard_html}
+{recon_html}{scorecard_html}
 <section><div class=kick>Trend</div><h2>Monthly spend</h2><div class=months>{months}</div><div class=mlabels>{mlabels}</div>
-<p class=note>Trailing complete-month run-rate {money(run['run_rate'])} {E(c)} per month. Trailing compound monthly growth {growth}. Both are arithmetic on supplied data, not forecasts.</p></section>
+<p class=note>Run-rate is the latest complete month, {E(run['run_rate_month'])}, at {money(run['run_rate'])} {E(c)}. Trailing three month average {money(run['trailing_average'])}. Trailing compound monthly growth {growth}. All arithmetic on supplied data, not forecasts.</p></section>
 <section><div class=kick>Workloads</div><h2>Unit economics by workload</h2>{table(a['workloads'], True)}</section>
 <section><div class=kick>Showback</div><h2>Spend by team</h2>{table(a['teams'])}<p class=note>Teams come from the team, cost centre or department column. Spend with none is shown as (unassigned).</p></section>
 <section><div class=kick>Models</div><h2>Concentration by model</h2>{table(a['models'])}<p class=note>Herfindahl index {a['concentration']['hhi']} (10,000 means one model carries everything). Top model {E(str(a['concentration']['top_model']))} at {pct(a['concentration']['top_model_share'])}.</p></section>
 {budget_html}{sens_html}{scenario_html}
 <section><div class=kick>Method</div><h2>How to read this</h2>
-<p class=sub>Spend uses the cost column when present, otherwise tokens multiplied by the price file you supplied. Rows with neither are excluded and counted ({t['unpriced_rows']}). Cost per outcome divides a workload's spend by the outcome count you supplied for the same period. Thresholds for findings: {E(', '.join(f'{k} {v}' for k, v in a['thresholds'].items()))}. Projections extrapolate trailing complete months and are not forecasts. Nothing here is advice on which model to use.</p></section>
+<p class=sub>Spend uses the cost column when present, otherwise tokens multiplied by the price file you supplied. Rows with neither are excluded and counted ({t['unpriced_rows']}).{reasons_html} Cached, cache write and non-standard tier tokens are priced only when you supply those prices, and are never silently priced at the standard rate. Cost per outcome divides a workload's spend by the outcome count you supplied for the same period. Thresholds for findings: {E(', '.join(f'{k} {v}' for k, v in a['thresholds'].items()))}. Projections extrapolate the latest complete month and are not forecasts. Money is computed in exact decimal per row and summed without rounding drift. Nothing here is advice on which model to use.</p></section>
 <footer>Generated locally by Token Ledger. No data left this machine. Report is one file with no scripts and no external requests.</footer>
 </div></body></html>"""
