@@ -5,11 +5,31 @@ jobs:
     runs-on: ubuntu-latest
     strategy:
       matrix:
-        python: ["3.10", "3.12", "3.13"]
+        python: ["3.10", "3.11", "3.12", "3.13"]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: ${{ matrix.python }}
       - run: python -m unittest discover -s tests -v
-      - run: python -m tokenledger sample --out /tmp/ex && python -m tokenledger analyze --usage /tmp/ex/usage.csv --prices /tmp/ex/prices.json --sample --out /tmp/r.html
+      - name: End to end on every input format
+        run: |
+          python -m tokenledger sample --out /tmp/ex
+          python -m tokenledger analyze --usage /tmp/ex/usage.csv --prices /tmp/ex/prices.json --outcomes /tmp/ex/outcomes.csv --budget 1200000 --fy-start 2026-07-01 --sample --out /tmp/generic.html
+          python -m tokenledger analyze --usage /tmp/ex/anthropic_usage.json --prices /tmp/ex/prices_cache.json --labels /tmp/ex/labels.csv --sample --out /tmp/anthropic.html
+          python -m tokenledger analyze --usage /tmp/ex/openai_usage.json --prices /tmp/ex/prices_cache.json --labels /tmp/ex/labels.csv --sample --out /tmp/openai.html
+  quality:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install ruff mypy build
+      - run: ruff check .
+      - run: mypy
+      - name: Build and install the package
+        run: |
+          python -m build
+          pip install dist/*.whl
+          cd /tmp && tokenledger --version && python -c "import tokenledger.importers, tokenledger.report"
