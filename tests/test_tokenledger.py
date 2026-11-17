@@ -6,7 +6,7 @@ import unittest
 
 from tokenledger.analyze import analyze
 from tokenledger.cli import main
-from tokenledger.ingest import Record, UNASSIGNED, UNTAGGED, apply_prices, load_usage
+from tokenledger.ingest import UNASSIGNED, UNTAGGED, Record, apply_prices, load_usage
 
 
 def rec(d, model="m", wl="a", i=1_000_000, o=1_000_000, cost=None, prov="p"):
@@ -49,7 +49,7 @@ class IngestTests(unittest.TestCase):
         recs = [rec("2026-01-01", "a"), rec("2026-01-01", "zzz")]
         out, un = apply_prices(recs, {"a": {"input_per_million": 2.0, "output_per_million": 8.0}})
         self.assertAlmostEqual(out[0].cost, 10.0)
-        self.assertEqual(un, 1)
+        self.assertEqual(un, {"model not in price file": 1})
 
 
 class AnalyzeTests(unittest.TestCase):
