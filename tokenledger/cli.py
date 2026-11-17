@@ -5,11 +5,13 @@ import argparse
 import csv
 import datetime as dt
 import json
+import os
 import sys
 from typing import Any, Dict, List, Optional
 
 from . import __version__
 from .analyze import DEFAULT_THRESHOLDS, analyze
+from .anonymise import anonymise
 from .importers import FORMATS, detect_format, load_provider
 from .ingest import apply_labels, apply_prices, load_labels, load_outcomes, load_prices, load_usage
 from .report import render
@@ -47,6 +49,19 @@ def write_showback(result: Dict[str, Any], path: str) -> None:
                     "" if r["cost_per_million_tokens"] is None else round(r["cost_per_million_tokens"], 4),
                     r.get("outcomes") or "", "" if not r.get("cost_per_outcome") else round(r["cost_per_outcome"], 4),
                 ])
+
+
+def write_usage_csv(records: List[Any], path: str) -> None:
+    with open(path, "w", newline="", encoding="utf-8") as fh:
+        w = csv.writer(fh)
+        w.writerow(["date", "provider", "model", "workload", "team", "input_tokens", "cached_input_tokens",
+                    "cache_write_tokens", "cache_write_1h_tokens", "output_tokens", "reasoning_tokens",
+                    "requests", "tier", "cost"])
+        for r in records:
+            w.writerow([r.date.isoformat(), _safe(r.provider), _safe(r.model), _safe(r.workload), _safe(r.team),
+                        round(r.input_tokens), round(r.cached_input_tokens), round(r.cache_write_tokens),
+                        round(r.cache_write_1h_tokens), round(r.output_tokens), round(r.reasoning_tokens),
+                        round(r.requests), _safe(r.tier), r.cost])
 
 
 def _thresholds(path: Optional[str]) -> Optional[Dict[str, Any]]:
@@ -89,6 +104,19 @@ def build_parser() -> argparse.ArgumentParser:
     a.add_argument("--json", dest="json_out", help="also write the analysis as JSON")
     a.add_argument("--showback-csv", help="also write spend by team and workload as CSV for finance")
 
+    n = sub.add_parser("anonymise", help="write an anonymised copy of a usage export, safe to share as a case study")
+    n.add_argument("--usage", required=True, help="CSV, JSON or JSONL usage export, or a saved provider usage report")
+    n.add_argument("--format", choices=("auto",) + FORMATS, default="auto")
+    n.add_argument("--prices", help="JSON price table (you supply it)")
+    n.add_argument("--labels", help="CSV: id,workload,team. Maps provider ids to names before they are replaced")
+    n.add_argument("--map", action="append", help="canonical=column, repeatable (generic format only)")
+    n.add_argument("--input-includes-cache", action="store_true")
+    n.add_argument("--scale", type=float, default=1.0,
+                   help="multiply every token count, request count and cost by this factor to hide absolute size")
+    n.add_argument("--out", default="usage_anonymised.csv")
+    n.add_argument("--key-out", default="anonymise_key.json",
+                   help="where to write the private key mapping pseudonyms back to real names. Never share it")
+
     s = sub.add_parser("sample", help="write synthetic sample inputs")
     s.add_argument("--out", default="examples")
     return ap
@@ -118,6 +146,19 @@ def main(argv: Optional[List[str]] = None) -> int:
         else:
             missing = sum(1 for r in records if r.cost is None)
             reasons = {"no cost column and no price file supplied": missing} if missing else {}
+        if args.cmd == "anonymise":
+            if os.path.abspath(args.out) == os.path.abspath(args.key_out):
+                raise ValueError("--out and --key-out must be different files")
+            anon, key = anonymise(records, args.scale)
+            write_usage_csv(anon, args.out)
+            with open(args.key_out, "w", encoding="utf-8") as kf:
+                json.dump(key, kf, indent=2)
+            for w in warnings:
+                print("warning:", w, file=sys.stderr)
+            if key["rows_dropped_without_cost"]:
+                print(f"warning: {key['rows_dropped_without_cost']} row(s) had no cost and were dropped", file=sys.stderr)
+            print(f"{args.out}: {len(anon)} anonymised rows. Keep {args.key_out} private: it maps the pseudonyms back to real names.")
+            return 0
         outcomes = load_outcomes(args.outcomes) if args.outcomes else None
         scenario = None
         if args.scenario:
