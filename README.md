@@ -1,5 +1,7 @@
 # Token Ledger
 
+[![ci](https://github.com/AndMaverick/token-ledger/actions/workflows/ci.yml/badge.svg)](https://github.com/AndMaverick/token-ledger/actions/workflows/ci.yml)
+
 **Know what your AI spend buys.** Token Ledger turns an AI usage export into attributed, finance-grade unit economics: cost by workload, team and model, cache hit rates, cost per outcome, budget exhaustion dates, a reconciliation to the invoice and a routing what-if. It runs on your machine. Your usage data never leaves it.
 
 ```bash
