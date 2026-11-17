@@ -1,0 +1,22 @@
+# Changelog
+
+## 0.3.0
+
+* Prices cached input, cache writes (default and long retention) and non-standard service tiers. A row that needs a price you did not supply is reported by reason, never priced at the standard rate.
+* Importers for Anthropic and OpenAI usage reports, with automatic detection and a labels file to name provider ids.
+* Invoice reconciliation with `--reconcile` and a tolerance.
+* Cache hit rate by workload, team, model and overall.
+* Exact decimal arithmetic per row and exactly rounded sums.
+* Budget exhaustion walks calendar days from the latest complete month, replacing the earlier 30.4 day approximation. Run-rate is now the latest complete month, with the trailing average shown beside it.
+* Scorecard cut-offs and finding thresholds are configurable with `--thresholds`. Every threshold is documented in docs/METHOD.md.
+* A finding warns when fewer than four complete months are supplied.
+* Strict typing (mypy), linting (ruff), package build and install checks in CI on Python 3.10 to 3.13.
+
+## 0.2.0
+
+* Team showback, five dimension scorecard, sensitivity grid and questions for the owner on each finding.
+* Hardening: spreadsheet formula injection in the showback CSV, non-finite numbers, negative costs, financial year validation and clearer errors.
+
+## 0.1.0
+
+* First release: spend by workload and model, cost per outcome, budget exhaustion, routing what-if and a single file HTML report.
