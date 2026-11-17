@@ -23,6 +23,13 @@ def _map(items):
     return out
 
 
+def _safe(v):
+    """Neutralise spreadsheet formula injection in text cells (OWASP CSV injection)."""
+    if isinstance(v, str) and v[:1] in ("=", "+", "-", "@", "\t", "\r"):
+        return "'" + v
+    return v
+
+
 def write_showback(result: dict, path: str) -> None:
     import csv
 
@@ -31,7 +38,7 @@ def write_showback(result: dict, path: str) -> None:
         w.writerow(["dimension", "name", "spend", "share", "input_tokens", "output_tokens", "cost_per_million_tokens", "outcomes", "cost_per_outcome"])
         for dim, key in (("team", "teams"), ("workload", "workloads"), ("model", "models")):
             for r in result[key]:
-                w.writerow([dim, r["name"], round(r["cost"], 2), round(r["share"], 4), round(r["input_tokens"]), round(r["output_tokens"]),
+                w.writerow([dim, _safe(r["name"]), round(r["cost"], 2), round(r["share"], 4), round(r["input_tokens"]), round(r["output_tokens"]),
                             "" if r["cost_per_million_tokens"] is None else round(r["cost_per_million_tokens"], 4),
                             r.get("outcomes") or "", "" if not r.get("cost_per_outcome") else round(r["cost_per_outcome"], 4)])
 
@@ -77,7 +84,14 @@ def main(argv=None) -> int:
         if args.scenario:
             with open(args.scenario, encoding="utf-8") as sf:
                 scenario = json.load(sf)
-        fy = dt.date.fromisoformat(args.fy_start) if args.fy_start else None
+        try:
+            fy = dt.date.fromisoformat(args.fy_start) if args.fy_start else None
+        except ValueError:
+            raise ValueError(f"--fy-start must be YYYY-MM-DD, got '{args.fy_start}'")
+        if args.budget is not None and args.budget <= 0:
+            raise ValueError("--budget must be greater than zero")
+        if bool(args.budget) != bool(fy):
+            raise ValueError("--budget and --fy-start must be given together")
         result = analyze(records, outcomes, args.budget, fy, scenario, unpriced_rows=unpriced)
     except (ValueError, OSError, KeyError) as exc:
         print(f"error: {exc}", file=sys.stderr)
