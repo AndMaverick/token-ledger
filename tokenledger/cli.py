@@ -2,60 +2,86 @@
 from __future__ import annotations
 
 import argparse
+import csv
 import datetime as dt
 import json
 import sys
+from typing import Any, Dict, List, Optional
 
 from . import __version__
-from .analyze import analyze
-from .ingest import apply_prices, load_outcomes, load_prices, load_usage
+from .analyze import DEFAULT_THRESHOLDS, analyze
+from .importers import FORMATS, detect_format, load_provider
+from .ingest import apply_labels, apply_prices, load_labels, load_outcomes, load_prices, load_usage
 from .report import render
 from .sample import generate
 
 
-def _map(items):
-    out = {}
+def _map(items: Optional[List[str]]) -> Dict[str, str]:
+    out: Dict[str, str] = {}
     for it in items or []:
         if "=" not in it:
-            raise SystemExit(f"--map expects canonical=column, got '{it}'")
+            raise ValueError(f"--map expects canonical=column, got '{it}'")
         k, v = it.split("=", 1)
         out[k.strip()] = v.strip()
     return out
 
 
-def _safe(v):
+def _safe(v: Any) -> Any:
     """Neutralise spreadsheet formula injection in text cells (OWASP CSV injection)."""
     if isinstance(v, str) and v[:1] in ("=", "+", "-", "@", "\t", "\r"):
         return "'" + v
     return v
 
 
-def write_showback(result: dict, path: str) -> None:
-    import csv
-
+def write_showback(result: Dict[str, Any], path: str) -> None:
     with open(path, "w", newline="", encoding="utf-8") as fh:
         w = csv.writer(fh)
-        w.writerow(["dimension", "name", "spend", "share", "input_tokens", "output_tokens", "cost_per_million_tokens", "outcomes", "cost_per_outcome"])
+        w.writerow(["dimension", "name", "spend", "share", "input_tokens", "cached_input_tokens", "output_tokens",
+                    "cache_hit_rate", "cost_per_million_tokens", "outcomes", "cost_per_outcome"])
         for dim, key in (("team", "teams"), ("workload", "workloads"), ("model", "models")):
             for r in result[key]:
-                w.writerow([dim, _safe(r["name"]), round(r["cost"], 2), round(r["share"], 4), round(r["input_tokens"]), round(r["output_tokens"]),
-                            "" if r["cost_per_million_tokens"] is None else round(r["cost_per_million_tokens"], 4),
-                            r.get("outcomes") or "", "" if not r.get("cost_per_outcome") else round(r["cost_per_outcome"], 4)])
+                w.writerow([
+                    dim, _safe(r["name"]), round(r["cost"], 2), round(r["share"], 4),
+                    round(r["input_tokens"]), round(r["cached_input_tokens"]), round(r["output_tokens"]),
+                    "" if r["cache_hit_rate"] is None else round(r["cache_hit_rate"], 4),
+                    "" if r["cost_per_million_tokens"] is None else round(r["cost_per_million_tokens"], 4),
+                    r.get("outcomes") or "", "" if not r.get("cost_per_outcome") else round(r["cost_per_outcome"], 4),
+                ])
 
 
-def main(argv=None) -> int:
+def _thresholds(path: Optional[str]) -> Optional[Dict[str, Any]]:
+    if not path:
+        return None
+    with open(path, encoding="utf-8") as fh:
+        data = json.load(fh)
+    if not isinstance(data, dict):
+        raise ValueError("thresholds file must be a JSON object")
+    unknown = sorted(set(data) - set(DEFAULT_THRESHOLDS))
+    if unknown:
+        raise ValueError(f"unknown threshold(s): {', '.join(unknown)}. Known: {', '.join(sorted(DEFAULT_THRESHOLDS))}")
+    return {k: (tuple(v) if isinstance(v, list) else v) for k, v in data.items()}
+
+
+def build_parser() -> argparse.ArgumentParser:
     ap = argparse.ArgumentParser(prog="tokenledger", description="AI spend attribution and unit economics. Runs locally.")
     ap.add_argument("--version", action="version", version=__version__)
     sub = ap.add_subparsers(dest="cmd", required=True)
 
     a = sub.add_parser("analyze", help="analyse a usage export and write an HTML report")
-    a.add_argument("--usage", required=True, help="CSV, JSON or JSONL usage export")
+    a.add_argument("--usage", required=True, help="CSV, JSON or JSONL usage export, or a saved provider usage report")
+    a.add_argument("--format", choices=("auto",) + FORMATS, default="auto",
+                   help="export format. auto detects Anthropic and OpenAI usage reports, otherwise generic")
     a.add_argument("--prices", help="JSON price table (you supply it)")
     a.add_argument("--outcomes", help="CSV: workload,outcomes")
+    a.add_argument("--labels", help="CSV: id,workload,team. Maps provider ids to names finance recognises")
     a.add_argument("--budget", type=float, help="annual AI budget")
     a.add_argument("--fy-start", help="financial year start, YYYY-MM-DD")
+    a.add_argument("--reconcile", type=float, help="invoice total for the same period, to test computed spend against")
+    a.add_argument("--thresholds", help="JSON file overriding finding thresholds and scorecard cut-offs")
     a.add_argument("--scenario", help="JSON routing scenario")
-    a.add_argument("--map", action="append", help="canonical=column, repeatable")
+    a.add_argument("--map", action="append", help="canonical=column, repeatable (generic format only)")
+    a.add_argument("--input-includes-cache", action="store_true",
+                   help="generic format: input_tokens already includes cached and cache write tokens")
     a.add_argument("--currency", default="USD")
     a.add_argument("--title", default="AI Spend Reckoning")
     a.add_argument("--sample", action="store_true", help="mark the report as synthetic sample data")
@@ -65,20 +91,33 @@ def main(argv=None) -> int:
 
     s = sub.add_parser("sample", help="write synthetic sample inputs")
     s.add_argument("--out", default="examples")
+    return ap
 
-    args = ap.parse_args(argv)
+
+def main(argv: Optional[List[str]] = None) -> int:
+    args = build_parser().parse_args(argv)
     if args.cmd == "sample":
         info = generate(args.out)
-        print(f"wrote {info['rows']} synthetic rows to {info['dir']}")
+        print(f"wrote {info['rows']} synthetic rows and provider samples to {info['dir']}")
         return 0
 
     try:
-        records, warnings = load_usage(args.usage, _map(args.map))
-        unpriced = 0
-        if args.prices:
-            records, unpriced = apply_prices(records, load_prices(args.prices))
+        fmt = detect_format(args.usage) if args.format == "auto" else args.format
+        mapping = _map(args.map)
+        if fmt == "generic":
+            records, warnings = load_usage(args.usage, mapping, args.input_includes_cache)
         else:
-            unpriced = sum(1 for r in records if r.cost is None)
+            if mapping or args.input_includes_cache:
+                raise ValueError("--map and --input-includes-cache apply to the generic format only")
+            records, warnings = load_provider(args.usage, fmt)
+        if args.labels:
+            records = apply_labels(records, load_labels(args.labels))
+        if args.prices:
+            prices, tiers = load_prices(args.prices)
+            records, reasons = apply_prices(records, prices, tiers)
+        else:
+            missing = sum(1 for r in records if r.cost is None)
+            reasons = {"no cost column and no price file supplied": missing} if missing else {}
         outcomes = load_outcomes(args.outcomes) if args.outcomes else None
         scenario = None
         if args.scenario:
@@ -87,12 +126,14 @@ def main(argv=None) -> int:
         try:
             fy = dt.date.fromisoformat(args.fy_start) if args.fy_start else None
         except ValueError:
-            raise ValueError(f"--fy-start must be YYYY-MM-DD, got '{args.fy_start}'")
+            raise ValueError(f"--fy-start must be YYYY-MM-DD, got '{args.fy_start}'") from None
         if args.budget is not None and args.budget <= 0:
             raise ValueError("--budget must be greater than zero")
         if bool(args.budget) != bool(fy):
             raise ValueError("--budget and --fy-start must be given together")
-        result = analyze(records, outcomes, args.budget, fy, scenario, unpriced_rows=unpriced)
+        result = analyze(records, outcomes, args.budget, fy, scenario, _thresholds(args.thresholds),
+                         unpriced_rows=reasons, reconcile=args.reconcile)
+        result["source"] = {"format": fmt}
     except (ValueError, OSError, KeyError) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 2
