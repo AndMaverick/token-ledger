@@ -156,7 +156,7 @@ class EndToEnd(unittest.TestCase):
         self.assertNotIn("<script", html)
         self.assertNotIn("http://", html)
         self.assertNotIn("https://", html)
-        self.assertNotIn("\\u2014", html)
+        self.assertNotIn("\u2014", html)
         with open(f"{d}/a.json") as fh:
             json.load(fh)
         self.assertIn("Spend control at a glance", html)
