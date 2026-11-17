@@ -167,5 +167,59 @@ class EndToEnd(unittest.TestCase):
         self.assertEqual(main(["analyze", "--usage", "/nonexistent.csv", "--out", "/tmp/x.html"]), 2)
 
 
+class HardeningTests(unittest.TestCase):
+    def _csv(self, body):
+        d = tempfile.mkdtemp()
+        p = os.path.join(d, "u.csv")
+        with open(p, "w", encoding="utf-8") as fh:
+            fh.write("date,model,input_tokens,output_tokens,cost,workload,team\n" + body)
+        return d, p
+
+    def test_non_finite_numbers_are_skipped_and_counted(self):
+        _, p = self._csv("2026-01-01,m,1,1,nan,a,t\n2026-01-02,m,1,1,inf,a,t\n2026-01-03,m,1,1,5,a,t\n")
+        recs, warns = load_usage(p)
+        self.assertEqual(len(recs), 1)
+        self.assertIn("2 row", warns[0])
+
+    def test_negative_tokens_rejected(self):
+        _, p = self._csv("2026-01-01,m,-1,1,5,a,t\n2026-01-02,m,1,1,5,a,t\n")
+        recs, warns = load_usage(p)
+        self.assertEqual(len(recs), 1)
+
+    def test_negative_cost_refused_with_clear_message(self):
+        with self.assertRaises(ValueError) as cm:
+            analyze([rec("2026-01-01", cost=10.0), rec("2026-01-02", cost=-4.0)])
+        self.assertIn("negative costs", str(cm.exception))
+
+    def test_usage_past_fy_end_refused(self):
+        with self.assertRaises(ValueError):
+            analyze([rec("2026-01-01", cost=1.0), rec("2027-02-01", cost=1.0)], budget=100.0, fy_start=dt.date(2026, 1, 1))
+
+    def test_fy_start_after_data_refused(self):
+        with self.assertRaises(ValueError):
+            analyze([rec("2026-01-01", cost=1.0)], budget=100.0, fy_start=dt.date(2027, 1, 1))
+
+    def test_showback_csv_neutralises_formulas(self):
+        d, p = self._csv("2026-01-01,m,1,1,5,a,=cmd|x\n")
+        out = os.path.join(d, "sb.csv")
+        rc = main(["analyze", "--usage", p, "--out", os.path.join(d, "r.html"), "--showback-csv", out])
+        self.assertEqual(rc, 0)
+        with open(out, encoding="utf-8") as fh:
+            text = fh.read()
+        self.assertIn("'=cmd|x", text)
+        self.assertNotIn(",=cmd", text)
+
+    def test_html_escapes_hostile_names(self):
+        d, p = self._csv('2026-01-01,m,1,1,5,"<script>alert(1)</script>",t\n')
+        out = os.path.join(d, "r.html")
+        main(["analyze", "--usage", p, "--out", out])
+        with open(out, encoding="utf-8") as fh:
+            self.assertNotIn("<script", fh.read())
+
+    def test_budget_requires_fy_start(self):
+        d, p = self._csv("2026-01-01,m,1,1,5,a,t\n")
+        self.assertEqual(main(["analyze", "--usage", p, "--out", os.path.join(d, "r.html"), "--budget", "100"]), 2)
+
+
 if __name__ == "__main__":
     unittest.main()
