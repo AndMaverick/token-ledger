@@ -43,6 +43,7 @@ Token prices fell, and enterprise AI bills grew anyway, because usage grew faste
 | Routing what-if | Arithmetic on prices and a volume share you assume |
 | Spend control scorecard | Five dimensions scored 0 to 4 against published thresholds you can override. Not a peer benchmark |
 | Showback | By team, workload and model, plus a CSV for finance (`--showback-csv`) |
+| Anonymised copy | `tokenledger anonymise` replaces names with pseudonyms and optionally scales size, keeping every ratio, so a real run can be shared |
 | Findings | Threshold rules, each citing the numbers behind it and carrying a question for the owner |
 
 ## Input
@@ -82,6 +83,7 @@ Only input and output prices are required. If your export already has a cost col
 
 * [docs/METHOD.md](docs/METHOD.md): every formula, every threshold and why it is set where it is.
 * [docs/IMPORTERS.md](docs/IMPORTERS.md): provider formats and token semantics.
+* [docs/FIRST-RUN.md](docs/FIRST-RUN.md): running on a real export, reconciling, and anonymising it for a case study.
 * [docs/THESIS.md](docs/THESIS.md): the dated evidence for why finance teams need this now.
 * [SECURITY.md](SECURITY.md) and [CHANGELOG.md](CHANGELOG.md).
 
