@@ -85,7 +85,7 @@ def build_parser() -> argparse.ArgumentParser:
     a = sub.add_parser("analyze", help="analyse a usage export and write an HTML report")
     a.add_argument("--usage", required=True, help="CSV, JSON or JSONL usage export, or a saved provider usage report")
     a.add_argument("--format", choices=("auto",) + FORMATS, default="auto",
-                   help="export format. auto detects Anthropic and OpenAI usage reports, otherwise generic")
+                   help="export format. auto detects Anthropic and OpenAI usage reports and saved API call logs, otherwise generic")
     a.add_argument("--prices", help="JSON price table (you supply it)")
     a.add_argument("--outcomes", help="CSV: workload,outcomes")
     a.add_argument("--labels", help="CSV: id,workload,team. Maps provider ids to names finance recognises")
