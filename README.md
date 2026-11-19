@@ -49,6 +49,7 @@ Token prices fell, and enterprise AI bills grew anyway, because usage grew faste
 ## Input
 
 * **Generic CSV, JSON or JSONL.** Required: `date`, `model`, `input_tokens`, `output_tokens`. Optional: `cost`, `provider`, `workload`, `team`, `requests`, `cached_input_tokens`, `cache_write_tokens`, `cache_write_1h_tokens`, `reasoning_tokens`, `tier`. Aliases are recognised and `--map input_tokens=prompt_tok` points at other names.
+* **Saved API responses,** one per line, for DeepSeek, Moonshot (Kimi), Gemini, Anthropic and OpenAI, from your own gateway or application logs. Detected automatically. See [docs/IMPORTERS.md](docs/IMPORTERS.md).
 * **Anthropic and OpenAI usage reports,** saved as the JSON the API returns. Detected automatically. See [docs/IMPORTERS.md](docs/IMPORTERS.md) for exact fields and how each provider counts cached tokens.
 
 Prices are never bundled, because they change and differ by contract. Supply your own:

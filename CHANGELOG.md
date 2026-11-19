@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.4.0
+
+* Saved API responses as input (`--format calls`, detected automatically): one JSON line per call for DeepSeek, Moonshot (Kimi), Google Gemini, Anthropic and OpenAI. Each provider's cache and reasoning counting is normalised to the ledger's convention, contradictory counts are refused with the line number, and calls are summed per day, model, workload, team and tier.
+
 ## 0.3.1
 
 * `tokenledger anonymise` writes a shareable copy of a usage export with workload and team names replaced by pseudonyms and an optional private scale factor. Shares, ratios, cache hit rates and growth are unchanged. A private key file maps pseudonyms back.
