@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.5.0
+
+* `tokenledger decide <kind> spec.json`: the decision instruments that sit on top of attributed spend. `unit-economics` (margin per user with cache pricing, breakeven users, price for a target margin, the heavy-user tail where one user's margin turns negative), `roi` (Monte Carlo distribution, seeded, with a tornado showing which assumption drives the result), `build-buy` (NPV, IRR, payback, discounted payback and cost crossover), `vendors` (weighted matrix with the exact weight change that would flip the winner, and the share of jittered trials each vendor wins), `readiness` (six weighted dimensions, gaps ordered by impact). Standard library only. Every example in the tests is worked by hand.
+* `tokenledger.decide` is importable as a library.
+
 ## 0.4.0
 
 * Saved API responses as input (`--format calls`, detected automatically): one JSON line per call for DeepSeek, Moonshot (Kimi), Google Gemini, Anthropic and OpenAI. Each provider's cache and reasoning counting is normalised to the ledger's convention, contradictory counts are refused with the line number, and calls are summed per day, model, workload, team and tier.

@@ -12,6 +12,7 @@ from typing import Any, Dict, List, Optional
 from . import __version__
 from .analyze import DEFAULT_THRESHOLDS, analyze
 from .anonymise import anonymise
+from .decide import KINDS, run_spec
 from .importers import FORMATS, detect_format, load_provider
 from .ingest import apply_labels, apply_prices, load_labels, load_outcomes, load_prices, load_usage
 from .report import render
@@ -117,6 +118,11 @@ def build_parser() -> argparse.ArgumentParser:
     n.add_argument("--key-out", default="anonymise_key.json",
                    help="where to write the private key mapping pseudonyms back to real names. Never share it")
 
+    d = sub.add_parser("decide", help="run a decision instrument from a JSON spec: unit economics, ROI, build against buy, vendors, readiness")
+    d.add_argument("kind", choices=KINDS)
+    d.add_argument("spec", help="JSON spec file")
+    d.add_argument("--out", help="write the result here instead of stdout")
+
     s = sub.add_parser("sample", help="write synthetic sample inputs")
     s.add_argument("--out", default="examples")
     return ap
@@ -124,6 +130,19 @@ def build_parser() -> argparse.ArgumentParser:
 
 def main(argv: Optional[List[str]] = None) -> int:
     args = build_parser().parse_args(argv)
+    if args.cmd == "decide":
+        try:
+            with open(args.spec, encoding="utf-8") as sf:
+                text = json.dumps(run_spec(args.kind, json.load(sf)), indent=2)
+        except (ValueError, OSError) as exc:
+            print(f"error: {exc}", file=sys.stderr)
+            return 2
+        if args.out:
+            with open(args.out, "w", encoding="utf-8") as fh:
+                fh.write(text + "\n")
+        else:
+            print(text)
+        return 0
     if args.cmd == "sample":
         info = generate(args.out)
         print(f"wrote {info['rows']} synthetic rows and provider samples to {info['dir']}")

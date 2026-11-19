@@ -46,6 +46,20 @@ Token prices fell, and enterprise AI bills grew anyway, because usage grew faste
 | Anonymised copy | `tokenledger anonymise` replaces names with pseudonyms and optionally scales size, keeping every ratio, so a real run can be shared |
 | Findings | Threshold rules, each citing the numbers behind it and carrying a question for the owner |
 
+## Decisions
+
+`tokenledger decide` answers the questions finance asks after the spend is attributed. Each takes a small JSON spec and prints JSON.
+
+| Kind | Question |
+|---|---|
+| `unit-economics` | What is the margin per user, how many users cover fixed cost, what price hits a target margin, and at what usage does one user lose money? |
+| `roi` | What is the return as a range, and which assumption moves it most? |
+| `build-buy` | Which option has the better NPV over the horizon, and when does the cheaper-at-first option stop being cheaper? |
+| `vendors` | Who wins a weighted comparison, and how much would a weight have to move to change that? |
+| `readiness` | Where does the organisation stand, and which gap is worth closing first? |
+
+No prices or benchmarks are built in. Every figure is an input you supply.
+
 ## Input
 
 * **Generic CSV, JSON or JSONL.** Required: `date`, `model`, `input_tokens`, `output_tokens`. Optional: `cost`, `provider`, `workload`, `team`, `requests`, `cached_input_tokens`, `cache_write_tokens`, `cache_write_1h_tokens`, `reasoning_tokens`, `tier`. Aliases are recognised and `--map input_tokens=prompt_tok` points at other names.
