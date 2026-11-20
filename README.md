@@ -2,7 +2,7 @@
 
 [![ci](https://github.com/AndMaverick/token-ledger/actions/workflows/ci.yml/badge.svg)](https://github.com/AndMaverick/token-ledger/actions/workflows/ci.yml)
 
-**Know what your AI spend buys.** Token Ledger turns an AI usage export into attributed, finance-grade unit economics: cost by workload, team and model, cache hit rates, cost per outcome, budget exhaustion dates, a reconciliation to the invoice and a routing what-if. It runs on your machine. Your usage data never leaves it.
+**Know what your AI spend buys.** Token Ledger turns an AI usage export into attributed, finance grade unit economics: cost by workload, team and model, cache hit rates, cost per outcome, budget exhaustion dates, a reconciliation to the invoice and a routing what if. It runs on your machine. Your usage data never leaves it.
 
 ```bash
 python -m tokenledger sample --out examples
@@ -40,7 +40,7 @@ Token prices fell, and enterprise AI bills grew anyway, because usage grew faste
 | Model concentration | Share and Herfindahl index |
 | Budget exhaustion | The latest complete month held flat, and compounded at trailing growth, walked day by calendar day |
 | Sensitivity grid | Financial year spend under assumed volume growth and price change, flagged against budget |
-| Routing what-if | Arithmetic on prices and a volume share you assume |
+| Routing what if | Arithmetic on prices and a volume share you assume |
 | Spend control scorecard | Five dimensions scored 0 to 4 against published thresholds you can override. Not a peer benchmark |
 | Showback | By team, workload and model, plus a CSV for finance (`--showback-csv`) |
 | Anonymised copy | `tokenledger anonymise` replaces names with pseudonyms and optionally scales size, keeping every ratio, so a real run can be shared |
@@ -54,7 +54,7 @@ Token prices fell, and enterprise AI bills grew anyway, because usage grew faste
 |---|---|
 | `unit-economics` | What is the margin per user, how many users cover fixed cost, what price hits a target margin, and at what usage does one user lose money? |
 | `roi` | What is the return as a range, and which assumption moves it most? |
-| `build-buy` | Which option has the better NPV over the horizon, and when does the cheaper-at-first option stop being cheaper? |
+| `build-buy` | Which option has the better NPV over the horizon, and when does the cheaper at the start option stop being cheaper? |
 | `vendors` | Who wins a weighted comparison, and how much would a weight have to move to change that? |
 | `readiness` | Where does the organisation stand, and which gap is worth closing first? |
 
