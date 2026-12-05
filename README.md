@@ -114,3 +114,22 @@ Python 3.10 or newer. MIT licence.
 ## Working with AndMaverick
 
 Token Ledger is the open instrument behind a private AI spend and architecture diagnostic led personally by Andrew Quillen. If you want your own program examined, begin with a Private Architecture Review through [andmaverick.com](https://www.andmaverick.com).
+
+<!-- connected-work:start -->
+## Connected work
+
+Part of **Money** in the AndMaverick body of work. Where AI spend goes, whether it pays back, and which model earns its cost.
+
+**Read:**
+
+- [The Meter Is Running. Nobody Built the Architecture to Stop It.](https://blog.andmaverick.com/the-meter-is-running-nobody-built-the-architecture-to-stop-it)
+
+**Next to this:**
+
+- [model.ledger](https://github.com/AndMaverick/model.ledger). Two views of the same invoice: per-call accounting, and attributed unit economics from a usage export.
+- [route.sense](https://github.com/AndMaverick/route.sense). token-ledger shows a routing what-if on past spend. route.sense learns the routing as traffic arrives.
+
+**The problem area behind it:** money movement and ledgers. Built independently, with no employer or client material.
+
+[The whole map](https://github.com/AndMaverick/AndMaverick#how-it-connects)
+<!-- connected-work:end -->
